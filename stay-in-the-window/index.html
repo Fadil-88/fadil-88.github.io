@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stay in the Window</title>
+<meta name="claude:search" content="A one-tap arcade game about drilling a well: hold to weight up the drilling fluid and let go to dilute it, keeping the fluid density between the pore pressure and fracture gradient lines as the well gets deeper. Dark rig-monitor screen with orange and cyan curves, a depth score and a best score. Also called a mud weight window game or drilling window game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a rig-floor monitor at night; calm, technical, a little playful.
+   IDEA: the mud logger's pressure plot (depth down, density across) turned into a one-tap game.
+   PICTURE: the live plot itself fills the screen: orange pore pressure, cyan frac gradient, your fluid line between.
+   COLOUR and TYPE: Oilfield AI navy #0A1A2F, cyan #2BD4F0, orange #FF8A1F, white; Inter.
+   LAYOUT: small title, the game housing as the first screen, then how to play and the free kit. */
+:root{color-scheme:dark;--bg:#071322;--panel:#0A1A2F;--line:#18314f;--ink:#e8f1f8;--mute:#8fa6bd;--cy:#2BD4F0;--or:#FF8A1F;--red:#ff5a4f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#10294a 0,var(--bg) 60%);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+a{color:var(--cy)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{max-width:560px;margin:0 auto;padding:18px 16px 10px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.brand{font-size:13px;color:var(--mute);font-weight:600}.brand b{color:var(--or)}
+h1{margin:2px 0 0;font-size:clamp(28px,7vw,40px);line-height:1.05;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
+.best{font-size:13px;color:var(--mute);text-align:right;white-space:nowrap}.best b{display:block;color:var(--ink);font-size:18px}
+</style>
+<header class="top">
+  <div><div class="brand"><b>●</b> Oilfield AI · bonus game</div><h1>Stay in the Window</h1></div>
+  <div class="best">Best depth<b id="bestTop">0 ft</b></div>
+</header>
+
+<style>
+.wrap{max-width:560px;margin:0 auto;padding:0 12px}
+.rig{position:relative;height:min(76vh,700px);min-height:440px;border-radius:18px;background:var(--panel);border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05);overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;outline:none;cursor:pointer}
+.rig canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;left:0;right:0;top:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:10px;pointer-events:none}
+.hud div{background:rgba(7,19,34,.78);border:1px solid var(--line);border-radius:10px;padding:6px 9px}
+.hud span{display:block;font-size:11px;color:var(--mute);font-weight:600}
+.hud b{font-size:17px;font-weight:700;white-space:nowrap}
+.meters{position:absolute;left:10px;right:10px;bottom:10px;display:grid;grid-template-columns:1fr 1fr;gap:8px;pointer-events:none}
+.meter{background:rgba(7,19,34,.78);border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:11px;color:var(--mute);font-weight:600}
+.meter i{display:block;height:6px;border-radius:3px;background:#122a47;margin-top:4px;overflow:hidden}
+.meter i u{display:block;height:100%;width:0;border-radius:3px}
+#kickBar{background:var(--or)}#lossBar{background:var(--cy)}
+.toast{position:absolute;left:50%;top:84px;transform:translateX(-50%);background:var(--cy);color:#04121f;font-weight:700;font-size:14px;padding:6px 12px;border-radius:999px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1}
+.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(5,14,26,.72);backdrop-filter:blur(3px)}
+.ov[hidden]{display:none}
+.card{width:100%;max-width:380px;background:#0d2240;border:1px solid #23446b;border-radius:16px;padding:20px;text-align:center}
+.card h2{margin:0 0 6px;font-size:26px;line-height:1.1}
+.card p{margin:6px 0;color:#c9d8e6;font-size:15px}
+.big{font-size:44px;font-weight:800;line-height:1;margin:8px 0 2px;color:#fff}
+.reason{color:var(--or);font-weight:600}
+.btn{display:inline-block;min-height:46px;padding:11px 20px;margin-top:12px;border-radius:12px;border:0;background:var(--or);color:#1a0d00;font:700 16px Inter,sans-serif;cursor:pointer}
+.btn:focus-visible,.ghost:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.ghost{background:transparent;color:var(--ink);border:1px solid #2b5079;margin-left:6px}
+.legend{display:flex;justify-content:center;gap:14px;flex-wrap:wrap;font-size:13px;color:#c9d8e6;margin:10px 0 2px}
+.legend s{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px;text-decoration:none}
+.small{font-size:12px!important;color:var(--mute)!important}
+</style>
+<style>
+.inbox{max-width:536px;width:calc(100% - 24px);margin:0 auto 12px;padding:14px 16px;background:#0d2240;border:1px solid var(--cy);border-radius:14px}
+.inbox[hidden]{display:none}
+.inbox b{display:block;font-size:18px;color:#fff}
+.inbox p{margin:4px 0 0;font-size:15px;color:#c9d8e6}
+.inbox .bonus{color:var(--or);font-weight:700}
+</style>
+<section class="inbox" id="inbox" hidden aria-live="polite">
+  <b>Check your inbox: the kit is on its way</b>
+  <p>I've just sent you an email with the download button. If it's not there in 2 minutes, check spam or promotions and drag it into your main inbox, so the next tools reach you too.</p>
+  <p class="bonus">While you wait: a bonus game I vibe coded for you 🎮 Tap Start below.</p>
+</section>
+<main class="wrap">
+  <div class="rig" id="rig" aria-label="Game area. Hold to weight up the fluid, release to dilute it.">
+    <canvas id="cv"></canvas>
+    <div class="hud" aria-live="off">
+      <div><span>Depth</span><b id="hDepth">0 ft</b></div>
+      <div><span>Fluid density</span><b id="hMw">9.00 ppg</b></div>
+      <div><span>Window at bit</span><b id="hWin">–</b></div>
+    </div>
+    <div class="toast" id="toast"></div>
+    <div class="meters">
+      <div class="meter">Kick risk (too light)<i><u id="kickBar"></u></i></div>
+      <div class="meter">Loss risk (too heavy)<i><u id="lossBar"></u></i></div>
+    </div>
+    <div class="ov" id="start">
+      <div class="card">
+        <h2>Keep it in the window</h2>
+        <p><b>Hold</b> anywhere to weight up the fluid. <b>Let go</b> and it dilutes.</p>
+        <div class="legend"><span><s style="background:var(--or)"></s>Pore pressure</span><span><s style="background:var(--cy)"></s>Frac gradient</span><span><s style="background:#fff"></s>Your fluid</span></div>
+        <p>Too light and you take a kick. Too heavy and you lose returns. The window narrows as you drill, and every casing point opens it up again.</p>
+        <button class="btn" id="go">Spud the well</button>
+        <p class="small">A game, not a well control model. All numbers are simulated.</p>
+      </div>
+    </div>
+    <div class="ov" id="over" hidden>
+      <div class="card">
+        <h2 id="oTitle">Well shut in</h2>
+        <p class="reason" id="oReason"></p>
+        <div class="big" id="oDepth">0 ft</div>
+        <p id="oBest">Best: 0 ft</p>
+        <button class="btn" id="again">Drill again</button><button class="btn ghost" id="copy">Share with a friend</button>
+        <p class="small" id="copied" aria-live="polite"></p>
+      </div>
+    </div>
+  </div>
+</main>
+
+<style>
+.info{max-width:560px;margin:0 auto;padding:22px 16px 40px}
+.info h3{font-size:20px;margin:0 0 8px}
+.info p,.info li{color:#c9d8e6;font-size:16px}
+.info ul{padding-left:20px;margin:6px 0 18px}
+.kit{display:flex;gap:14px;align-items:center;background:#0d2240;border:1px solid #23446b;border-radius:16px;padding:16px;margin-top:8px}
+.kit b{display:block;font-size:17px;color:#fff}
+.kit p{margin:4px 0 0;font-size:15px}
+.mark{flex:none;width:52px;height:52px;border-radius:12px;background:linear-gradient(160deg,#123a63,#0A1A2F);border:1px solid var(--cy);display:grid;place-items:center;color:var(--cy);font-weight:800}
+footer{text-align:center;color:var(--mute);font-size:13px;padding:0 16px 30px}
+</style>
+<section class="info">
+  <h3>The real thing, in one tap</h3>
+  <ul>
+    <li><b>Pore pressure</b> (orange) is the pressure of the fluids in the rock. Let your fluid drop below it and the formation pushes back: a kick.</li>
+    <li><b>Frac gradient</b> (cyan) is where the rock breaks. Go above it and your fluid disappears into the formation: losses.</li>
+    <li>The gap between them is the <b>drilling window</b>. It narrows with depth, and casing protects the hole above so you get room again.</li>
+  </ul>
+  <div class="kit">
+    <div class="mark">AI</div>
+    <div><b>30 free AI prompts for the rig and the plant</b><p>Reports, handovers, JSAs and checked calculations in the Engineering AI Tool Kit. <a id="kitLink" href="https://www.linkedin.com/in/fadilahmed-ai">Get the free kit</a>.</p></div>
+  </div>
+</section>
+<footer>Built with AI by Fadil Ahmed · @fadilahmedai</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const rig=$('rig'),cv=$('cv'),ctx=cv.getContext('2d');
+const PMIN=8,PMAX=18,SECTION=3000;
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=rig.clientWidth;H=rig.clientHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);if(!running)draw();}
+const ro=new ResizeObserver(resize);ro.observe(rig);
+
+let best=0;try{best=+localStorage.getItem('stw-best')||0}catch(e){}
+const fmt=n=>Math.round(n).toLocaleString('en-US')+' ft';
+// Kit signup page. Set KIT_URL once the Kit page is published; until then links go to LinkedIn (kit is in Featured).
+const KIT_URL='https://fadil-ahmed-oilfield-ai.kit.com/6d6683eaf7';
+const PROFILE_URL='https://www.linkedin.com/in/fadilahmed-ai';
+function kitLink(medium){return KIT_URL?KIT_URL+(KIT_URL.includes('?')?'&':'?')+'utm_source=game&utm_medium='+medium:PROFILE_URL}
+$('bestTop').textContent=fmt(best);
+
+// Well geology: smooth noise plus pressure ramps and weak zones, new every game
+let ph=[],ramps=[],dips=[];
+function newWell(){
+  ph=[0,0,0,0].map(()=>Math.random()*6.28);
+  ramps=[];let d=1800+Math.random()*1500;
+  while(d<80000){ramps.push({s:d,l:220+Math.random()*260,a:.45+Math.random()*.45});d+=1800+Math.random()*2200}
+  dips=[];d=2500+Math.random()*2000;
+  while(d<80000){dips.push({s:d,a:.18+Math.random()*.22});d+=1700+Math.random()*2500}
+}
+const smooth=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+function centre(d){
+  let c=9.2+2.6*(1-Math.exp(-d/14000))+.28*Math.sin(d/850+ph[0])+.18*Math.sin(d/330+ph[1]);
+  for(const r of ramps){if(r.s>d)break;c+=r.a*smooth((d-r.s)/r.l)}
+  return Math.min(c,16.2);
+}
+function half(d){
+  const sec=Math.floor(d/SECTION),t=(d%SECTION)/SECTION;
+  const top=Math.max(.9,1.75-.1*sec),bot=Math.max(.28,.6-.04*sec);
+  return top-(top-bot)*t;
+}
+function dip(d){let x=0;for(const p of dips){const z=(d-p.s)/140;if(z>-4&&z<4)x+=p.a*Math.exp(-z*z)}return x}
+const PP=d=>centre(d)-half(d);
+const FG=d=>centre(d)+half(d)-dip(d);
+
+// State
+let vr=0,running=false,hold=false,depth=0,mw=9.2,kick=0,loss=0,last=0,trail=[],section=0,toastT=0;
+const px=p=>16+(p-PMIN)/(PMAX-PMIN)*(W-32);
+const scale=()=>H/1900; // px per ft
+const bitY=()=>H*.62;
+
+function start(){
+  newWell();depth=0;mw=(PP(0)+FG(0))/2;kick=loss=0;trail=[];section=0;hold=false;vr=0;
+  $('start').hidden=true;$('over').hidden=true;running=true;last=performance.now();requestAnimationFrame(tick);
+}
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');toastT=1.8}
+
+function tick(now){
+  if(!running)return;
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  const rop=280*(1+depth/9000);
+  depth+=rop*dt;
+  vr+=((hold?1.1:-.8)-vr)*Math.min(1,dt/.45);mw+=vr*dt;mw=Math.max(PMIN+.2,Math.min(PMAX-.2,mw));
+  const pp=PP(depth),fg=FG(depth);
+  if(mw<pp)kick+=dt*(1.1+(pp-mw)*2.5);else kick=Math.max(0,kick-dt*.7);
+  if(mw>fg)loss+=dt*(1.1+(mw-fg)*2.5);else loss=Math.max(0,loss-dt*.7);
+  const sec=Math.floor(depth/SECTION);
+  if(sec>section){section=sec;toast('Casing set at '+fmt(sec*SECTION)+' · window opens up')}
+  trail.push(depth,mw);
+  const keep=depth-bitY()/scale()-50;while(trail.length>2&&trail[0]<keep)trail.splice(0,2);
+  if(toastT>0){toastT-=dt;if(toastT<=0)$('toast').classList.remove('on')}
+  hud(pp,fg);draw();
+  if(kick>=1)return end('kick');
+  if(loss>=1)return end('loss');
+  requestAnimationFrame(tick);
+}
+function hud(pp,fg){
+  $('hDepth').textContent=fmt(depth);
+  $('hMw').textContent=mw.toFixed(2)+' ppg';
+  $('hWin').textContent=pp.toFixed(1)+'–'+fg.toFixed(1);
+  $('kickBar').style.width=Math.min(100,kick*100)+'%';
+  $('lossBar').style.width=Math.min(100,loss*100)+'%';
+}
+function end(why){
+  running=false;hold=false;
+  const isNew=depth>best;if(isNew){best=depth;try{localStorage.setItem('stw-best',String(Math.round(best)))}catch(e){}}
+  $('bestTop').textContent=fmt(best);
+  $('oTitle').textContent=why==='kick'?'Kick! Shut in the well':'Lost returns';
+  $('oReason').textContent=why==='kick'?'Your fluid was lighter than the pore pressure.':'Your fluid was heavier than the frac gradient.';
+  $('oDepth').textContent=fmt(depth);
+  $('oBest').textContent=isNew?'New best depth':'Best: '+fmt(best);
+  $('copied').textContent='';
+  $('over').hidden=false;$('again').focus();
+}
+
+function draw(){
+  if(!W)return;
+  ctx.clearRect(0,0,W,H);
+  const s=scale(),by=bitY(),y=d=>by+(d-depth)*s;
+  const dTop=depth-by/s,dBot=depth+(H-by)/s;
+  // grid
+  ctx.lineWidth=1;ctx.font='11px Inter,sans-serif';ctx.fillStyle='#5f7a96';
+  for(let p=9;p<PMAX;p++){const x=px(p);ctx.strokeStyle=p%2?'#10243f':'#14304f';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();if(p%2===0&&W>360)ctx.fillText(p,x+3,H-62)}
+  const step=500;for(let d=Math.ceil(dTop/step)*step;d<dBot;d+=step){const yy=y(d);ctx.strokeStyle=d%SECTION===0?'#2a5a84':'#10243f';ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(W,yy);ctx.stroke();if(d>0&&d%1000===0)ctx.fillText((d/1000)+'k ft',W-44,yy-3)}
+  // window shading + curves
+  const pts=[];for(let d=Math.max(0,dTop);d<=dBot;d+=12)pts.push([d,PP(d),FG(d)]);
+  if(pts.length>1){
+    ctx.beginPath();pts.forEach((q,i)=>{const X=px(q[1]),Y=y(q[0]);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});
+    for(let i=pts.length-1;i>=0;i--)ctx.lineTo(px(pts[i][2]),y(pts[i][0]));
+    ctx.closePath();const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'rgba(43,212,240,.05)');g.addColorStop(.62,'rgba(43,212,240,.14)');g.addColorStop(1,'rgba(43,212,240,.04)');ctx.fillStyle=g;ctx.fill();
+    // danger fills
+    ctx.fillStyle='rgba(255,138,31,.07)';ctx.beginPath();ctx.moveTo(0,y(pts[0][0]));pts.forEach(q=>ctx.lineTo(px(q[1]),y(q[0])));ctx.lineTo(0,y(pts[pts.length-1][0]));ctx.fill();
+    line(pts,1,'#FF8A1F',y);line(pts,2,'#2BD4F0',y);
+  }
+  // casing shoes
+  for(let d=Math.ceil(Math.max(SECTION,dTop)/SECTION)*SECTION;d<dBot;d+=SECTION){const yy=y(d),x=px(FG(d-1));ctx.fillStyle='#e8f1f8';ctx.beginPath();ctx.moveTo(x,yy);ctx.lineTo(x+9,yy);ctx.lineTo(x,yy-9);ctx.fill()}
+  // trail
+  if(trail.length>3){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.beginPath();for(let i=0;i<trail.length;i+=2){const X=px(trail[i+1]),Y=y(trail[i]);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)}ctx.stroke()}
+  // bit marker
+  const bx=px(mw),danger=Math.max(kick,loss);
+  ctx.strokeStyle='rgba(232,241,248,.18)';ctx.setLineDash([4,6]);ctx.beginPath();ctx.moveTo(0,by);ctx.lineTo(W,by);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=danger>.05?(kick>loss?'#FF8A1F':'#2BD4F0'):'#ffffff';
+  ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=14;ctx.beginPath();ctx.arc(bx,by,7,0,6.283);ctx.fill();ctx.shadowBlur=0;
+  ctx.fillStyle='#04121f';ctx.beginPath();ctx.arc(bx,by,2.5,0,6.283);ctx.fill();
+  if(hold){ctx.strokeStyle='rgba(255,138,31,.85)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(bx,by,12+2*Math.sin(performance.now()/90),0,6.283);ctx.stroke()}
+  ctx.fillStyle=hold?'#FF8A1F':'#8fa6bd';ctx.font='600 12px Inter,sans-serif';
+  ctx.fillText(hold?'▲ weighting up':'▼ diluting',Math.min(Math.max(bx+12,8),W-110),by-12);
+}
+function line(pts,k,col,y){ctx.strokeStyle=col;ctx.lineWidth=2.5;ctx.beginPath();pts.forEach((q,i)=>{const X=px(q[k]),Y=y(q[0]);i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke()}
+
+// Controls
+const down=e=>{if(!running)return;e.preventDefault();hold=true};
+const up=()=>{hold=false};
+rig.addEventListener('pointerdown',down);
+['pointerup','pointercancel','pointerleave'].forEach(t=>rig.addEventListener(t,up));
+window.addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='ArrowUp')&&running){e.preventDefault();hold=true}});
+window.addEventListener('keyup',e=>{if(e.code==='Space'||e.code==='ArrowUp')hold=false});
+$('go').addEventListener('click',e=>{e.stopPropagation();start()});
+$('again').addEventListener('click',e=>{e.stopPropagation();start()});
+['go','again','copy'].forEach(id=>$(id).addEventListener('pointerdown',e=>e.stopPropagation()));
+$('copy').addEventListener('click',async e=>{
+  e.stopPropagation();
+  const how=$('oTitle').textContent.startsWith('Kick')?'taking a kick':'losing returns';
+  const url=kitLink('share');
+  const txt='I drilled '+fmt(depth)+' in Stay in the Window before '+how+'. Can you beat it? It comes free with the Engineering AI Tool Kit: 30 AI prompts for the rig and the plant.';
+  if(navigator.share){try{await navigator.share({title:'Stay in the Window',text:txt,url});$('copied').textContent='Thanks for sharing.';return}catch(err){if(err&&err.name==='AbortError')return}}
+  try{await navigator.clipboard.writeText(txt+' '+url);$('copied').textContent='Copied. Paste it to a friend or your crew chat.'}catch(err){$('copied').textContent=txt+' '+url}
+});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hold=false});
+$('kitLink').href=kitLink('page');
+if(new URLSearchParams(location.search).get('from')==='kit')$('inbox').hidden=false;
+newWell();mw=(PP(0)+FG(0))/2;resize();
+}
+</script>
+</body>
+</html>
